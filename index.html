@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#17112a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Diggers</title>
+<meta name="claude:search" content="Diggers is an arcade digging game in the spirit of early 1980s tunnel games. You steer a small mole-miner through layered earth, stun and burst creatures with a horn, and drop boulders on them. Play by touch on a phone or with a keyboard. Colourful cartoon art on a dark ground.">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+  <header id="hud">
+    <div><span>Score</span><b id="score">0</b></div>
+    <div><span>Best</span><b id="best">0</b></div>
+    <div><span>Level</span><b id="level">1</b></div>
+    <div><span>Lives</span><b id="lives">3</b></div>
+    <button id="pause" aria-label="Pause"><svg width="16" height="18" fill="currentColor" aria-hidden="true"><rect width="5" height="18" rx="2"/><rect x="11" width="5" height="18" rx="2"/></svg></button>
+  </header>
+  <main id="stage"><canvas id="view" aria-label="Game field"></canvas><div id="banner" role="status"></div></main>
+  <footer id="pad"><p>Drag anywhere<br>to steer</p><button id="horn">Horn</button></footer>
+</div>
+<div id="panel"><div id="card">
+  <h1 id="panel-title"></h1>
+  <p id="panel-text"></p>
+  <ul id="how">
+    <li><b>Dig:</b> drag anywhere, or use arrow keys or WASD.</li>
+    <li><b>Horn:</b> hold the button or Space. Four blasts burst a creature.</li>
+    <li><b>Boulders:</b> dig out the dirt below one, then get clear.</li>
+    <li><b>Watch for:</b> wisps drift through dirt, and cinders flash before they breathe fire.</li>
+  </ul>
+  <button id="go"></button>
+</div></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
