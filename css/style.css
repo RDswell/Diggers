@@ -32,8 +32,8 @@ body {
 #stage { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; }
 #view { display: block; image-rendering: pixelated; }
 #banner {
-  position: absolute; top: 60%; left: 0; right: 0; text-align: center; pointer-events: none;
-  font-size: 22px; text-shadow: 0 3px 0 var(--night), 0 0 18px var(--night);
+  position: absolute; top: 60%; white-space: pre-line; line-height: 1.6; left: 0; right: 0; text-align: center; pointer-events: none;
+  font-size: 18px; text-shadow: 0 3px 0 var(--night), 0 0 18px var(--night);
 }
 #pad { display: none; align-items: center; justify-content: space-between; padding: 8px 26px 14px; height: 138px; }
 #pad p { margin: 0; color: var(--dim); font-size: 10px; line-height: 1.8; }

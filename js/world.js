@@ -1,4 +1,5 @@
 import { COLS, ROWS, CENTRE } from './config.js';
+import { LEVELS } from './levels.js';
 
 export function makeRng(seed) {
   let a = seed >>> 0;
@@ -68,9 +69,28 @@ export class World {
 }
 
 export function buildLevel(level, rng) {
+  return level <= LEVELS.length ? readLevel(LEVELS[level - 1]) : randomLevel(level, rng);
+}
+
+function readLevel({ name, map }) {
+  const world = new World(), enemies = [], boulders = [];
+  map.trim().split('\n').forEach((row, i) => [...row].forEach((ch, x) => {
+    const y = i + 1;
+    if (ch === 'O') boulders.push({ x, y });
+    if (ch === '.' || ch === 'O') return;
+    world.openCell(x, y);
+    if (world.isOpen(x - 1, y)) world.openEdge(x, y, -1, 0);
+    if (y > 1 && world.isOpen(x, y - 1)) world.openEdge(x, y, 0, -1);
+    if (ch !== '#') enemies.push({ type: ch === 'c' ? 'cinder' : 'wisp', x, y });
+  }));
+  return { name, world, enemies, boulders };
+}
+
+// Past the last designed level the dig goes on, a new one every time.
+export function randomLevel(level, rng) {
   const world = new World();
   const int = (lo, hi) => lo + Math.floor(rng() * (hi - lo + 1));
-  const wanted = Math.min(3 + Math.floor((level - 1) * 0.75), 8);
+  const wanted = Math.min(3 + Math.floor((level - 1) * 0.75), 10);
   const cinders = Math.min(1 + Math.floor(level / 2), Math.floor(wanted / 2));
 
   const shaft = { x: CENTRE.x, y: 0, w: 1, h: CENTRE.y + 1 };
@@ -112,5 +132,5 @@ export function buildLevel(level, rng) {
     if (boulders.some((b) => Math.abs(b.x - x) < 2 && Math.abs(b.y - y) < 3)) continue;
     boulders.push({ x, y });
   }
-  return { world, enemies, boulders };
+  return { name: 'Uncharted', world, enemies, boulders };
 }

@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Game } from '../js/game.js';
-import { World, buildLevel, makeRng } from '../js/world.js';
-import { DIRS, COLS, ROWS } from '../js/config.js';
+import { World, buildLevel, randomLevel, makeRng } from '../js/world.js';
+import { DIRS, COLS, ROWS, CENTRE } from '../js/config.js';
+import { LEVELS } from '../js/levels.js';
 
 const DT = 1 / 60;
 const run = (g, seconds, input = {}) => {
@@ -127,9 +128,27 @@ test('a sealed-in wisp drifts to the miner', () => {
   assert.equal(g.state === 'dying' || g.lives < 3, true);
 });
 
-test('levels 1 to 30 are well formed', () => {
-  for (let level = 1; level <= 30; level++) for (let seed = 0; seed < 20; seed++) {
-    const m = buildLevel(level, makeRng(seed));
+test('the ten designed levels follow the map rules and never ease off', () => {
+  assert.equal(LEVELS.length, 10);
+  let before = 0;
+  LEVELS.forEach(({ name, map }, i) => {
+    const rows = map.trim().split('\n');
+    assert.equal(rows.length, ROWS - 1, name);
+    for (const row of rows) assert.match(row, /^[.#wcO]{11}$/, name);
+    const m = buildLevel(i + 1);
+    for (let y = 1; y <= CENTRE.y; y++) {
+      assert.ok(!m.world.isOpen(CENTRE.x, y) && !m.boulders.some((b) => b.x === CENTRE.x && b.y === y), name);
+    }
+    for (const b of m.boulders) assert.ok(!m.world.isOpen(b.x, b.y + 1), `${name} ${b.x},${b.y}`);
+    for (const e of m.enemies) assert.ok(Math.hypot(e.x - CENTRE.x, e.y - CENTRE.y) >= 3, `${name} ${e.x},${e.y}`);
+    assert.ok(m.enemies.length >= before, name);
+    before = m.enemies.length;
+  });
+});
+
+test('random levels are well formed', () => {
+  for (let level = 11; level <= 40; level++) for (let seed = 0; seed < 20; seed++) {
+    const m = randomLevel(level, makeRng(seed));
     assert.ok(m.enemies.length >= 3 && m.boulders.length >= 2);
     for (const e of m.enemies) assert.ok(m.world.isOpen(e.x, e.y));
     for (const b of m.boulders) assert.ok(!m.world.isOpen(b.x, b.y) && !m.world.isOpen(b.x, b.y + 1));

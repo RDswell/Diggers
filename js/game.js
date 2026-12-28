@@ -23,6 +23,7 @@ export class Game {
 
   loadLevel() {
     const made = buildLevel(this.level, this.rng);
+    this.levelName = made.name;
     this.world = made.world;
     this.boulders = made.boulders.map((b) => ({ ...b, state: 'set', timer: 0, v: 0, caught: 0 }));
     this.enemies = made.enemies.map((e) => ({ type: e.type, home: { x: e.x, y: e.y } }));

@@ -1,6 +1,7 @@
 import { Game } from './game.js';
 import { Renderer } from './render.js';
 import { Input } from './input.js';
+import { LEVELS } from './levels.js';
 import { Sound } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
@@ -53,7 +54,9 @@ function hud() {
   text('best', best);
   text('level', game.level);
   text('lives', Math.max(0, game.lives));
-  const banner = paused ? '' : game.state === 'ready' ? `Level ${game.level}` : game.state === 'clear' ? 'Clear!' : '';
+  const banner = paused ? ''
+    : game.state === 'intro' || game.state === 'ready' ? `Level ${game.level}\n${game.levelName}`
+    : game.state === 'clear' ? (game.level === LEVELS.length ? `All ${LEVELS.length} levels\ncleared!` : 'Clear!') : '';
   text('banner', banner);
 }
 
