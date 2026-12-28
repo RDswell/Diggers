@@ -1,6 +1,7 @@
 import { Game } from './game.js';
 import { Renderer } from './render.js';
 import { Input } from './input.js';
+import { Sound } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
 const STEP = 1 / 60;
@@ -8,6 +9,7 @@ const BEST_KEY = 'diggers.best';
 
 const game = new Game();
 const renderer = new Renderer($('view'));
+const sound = new Sound();
 const input = new Input($('app'), $('horn'));
 let paused = false, last = 0, bank = 0, best = 0;
 try { best = Number(localStorage.getItem(BEST_KEY)) || 0; } catch { /* storage blocked */ }
@@ -27,6 +29,7 @@ function showPanel(kind) {
 }
 
 function go() {
+  sound.unlock();
   input.reset();
   if (paused) paused = false;
   else game.newGame();
@@ -50,7 +53,7 @@ function hud() {
   text('best', best);
   text('level', game.level);
   text('lives', Math.max(0, game.lives));
-  const banner = paused ? '' : game.state === 'ready' ? `Level ${game.level}` : game.state === 'clear' ? 'Level clear!' : '';
+  const banner = paused ? '' : game.state === 'ready' ? `Level ${game.level}` : game.state === 'clear' ? 'Clear!' : '';
   text('banner', banner);
 }
 
@@ -69,14 +72,20 @@ function frame(now) {
       showPanel('over');
     }
     renderer.consume(game.events);
+    sound.consume(game.events);
   }
   game.events.length = 0;
+  sound.music(!paused && game.player.moving && (game.state === 'playing' || game.state === 'intro'));
   renderer.draw(game, paused ? 0 : dt);
   hud();
   requestAnimationFrame(frame);
 }
 
 $('go').addEventListener('click', go);
+$('sound').addEventListener('click', () => {
+  sound.unlock();
+  $('sound').setAttribute('aria-pressed', String(!sound.toggle()));
+});
 $('pause').addEventListener('click', pause);
 addEventListener('keydown', (e) => {
   if (e.code === 'KeyP' || e.code === 'Escape') { if (paused) go(); else pause(); }
@@ -86,5 +95,5 @@ new ResizeObserver(layout).observe($('stage'));
 
 layout();
 showPanel('title');
-window.diggers = { game, input }; // handy in the console and for browser tests
+window.diggers = { game, input, sound }; // handy in the console and for browser tests
 requestAnimationFrame((t) => { last = t; frame(t); });

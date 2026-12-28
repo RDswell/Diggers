@@ -1,7 +1,6 @@
-import { COLS, ROWS, DIRS, TUNE, SCORE } from './config.js';
+import { COLS, ROWS, CENTRE, DIRS, TUNE, SCORE } from './config.js';
 import { makeRng, buildLevel } from './world.js';
 
-const START = { x: Math.floor(COLS / 2), y: 0 };
 const ALL = Object.values(DIRS);
 
 // The whole simulation. It knows nothing about the screen: call step() with the
@@ -27,19 +26,24 @@ export class Game {
     this.world = made.world;
     this.boulders = made.boulders.map((b) => ({ ...b, state: 'set', timer: 0, v: 0, caught: 0 }));
     this.enemies = made.enemies.map((e) => ({ type: e.type, home: { x: e.x, y: e.y } }));
+    this.startCount = this.enemies.length;
+    this.dropped = 0;
+    this.bonus = null;
     this.placeActors();
+    Object.assign(this.player, { x: COLS - 1, y: 0, px: COLS - 1, py: 0 });
+    this.setState('intro');
   }
 
   placeActors() {
     this.player = {
-      x: START.x, y: START.y, d: DIRS.right, t: 0, px: START.x, py: START.y,
-      facing: DIRS.right, moving: false, digging: false, retreat: false, cooldown: 0, lock: 0,
+      x: CENTRE.x, y: CENTRE.y, d: DIRS.right, t: 0, px: CENTRE.x, py: CENTRE.y,
+      facing: DIRS.right, moving: false, digging: false, retreat: false, cooldown: 0, hose: null,
     };
-    this.waves = [];
     this.levelTime = 0;
+    this.lastTime = 0;
     this.enemies.forEach((e, i) => Object.assign(e, {
       x: e.home.x, y: e.home.y, px: e.home.x, py: e.home.y, d: DIRS.right, t: 0,
-      mode: 'walk', puff: 0, puffTimer: 0, look: 1, travelled: 0, flame: 0,
+      mode: 'walk', puff: 0, puffTimer: 0, look: 1, travelled: 0, flame: 0, flee: false,
       timer: 0,
       ghostIn: Math.max(2, 5 + i * 2.5 + this.rng() * 3 - this.level * 0.3),
       fireIn: 1.5 + this.rng() * 2,
@@ -63,6 +67,9 @@ export class Game {
   step(dt, input) {
     this.stateTime += dt;
     switch (this.state) {
+      case 'intro':
+        this.walkIn(dt);
+        break;
       case 'ready':
         if (this.stateTime >= TUNE.readyTime) this.setState('playing');
         break;
@@ -80,12 +87,21 @@ export class Game {
     }
   }
 
+  // Every level opens with the miner strolling in and digging down to the centre.
+  walkIn(dt) {
+    const p = this.player, score = this.score;
+    this.stepPlayer(dt * TUNE.introSpeed, { dir: p.x > CENTRE.x ? 'left' : 'down', horn: false });
+    this.score = score;
+    if (p.y === CENTRE.y) { p.moving = p.digging = false; p.facing = DIRS.right; this.setState('ready'); }
+  }
+
   play(dt, input) {
     this.levelTime += dt;
     this.stepPlayer(dt, input);
     const c = this.playerCell();
     this.dist = this.world.distances(c.x, c.y);
-    this.stepWaves(dt);
+    this.stepLast(dt);
+    this.stepBonus(dt);
     for (const e of this.enemies) this.stepEnemy(e, dt);
     this.enemies = this.enemies.filter((e) => e.mode !== 'gone');
     this.stepBoulders(dt);
@@ -99,7 +115,7 @@ export class Game {
 
   die(how) {
     if (this.state !== 'playing') return;
-    this.waves = [];
+    this.player.hose = null;
     this.setState('dying');
     this.emit('die', { how, x: this.player.px, y: this.player.py });
   }
@@ -128,10 +144,8 @@ export class Game {
   stepPlayer(dt, input) {
     const p = this.player, w = this.world;
     p.cooldown -= dt;
-    p.lock -= dt;
     p.moving = p.digging = false;
-    if (input.horn && p.cooldown <= 0) this.blow();
-    if (p.lock > 0 || !input.dir) return;
+    if (this.useHose(dt, input) || !input.dir) return;
 
     const want = DIRS[input.dir];
     const flip = () => {
@@ -165,39 +179,80 @@ export class Game {
     p.py = p.y + p.d.y * p.t;
   }
 
-  blow() {
+  // Returns true while the hose keeps the miner standing still.
+  useHose(dt, input) {
     const p = this.player, w = this.world, f = p.facing;
-    p.cooldown = TUNE.hornCooldown;
-    p.lock = TUNE.hornLock;
-    let range = 0.4;
-    if (p.t === 0) range += w.reach(p.x, p.y, f, TUNE.hornRange);
-    else if (w.edge(p.x, p.y, p.d.x, p.d.y)) {
-      range += 1 - p.t + w.reach(p.x + p.d.x, p.y + p.d.y, f, TUNE.hornRange - 1);
+    if (!p.hose) {
+      if (!input.horn || p.cooldown > 0) return false;
+      let range = 0.4;
+      if (p.t === 0) range += w.reach(p.x, p.y, f, TUNE.hoseRange);
+      else if (w.edge(p.x, p.y, p.d.x, p.d.y)) {
+        range += 1 - p.t + w.reach(p.x + p.d.x, p.y + p.d.y, f, TUNE.hoseRange - 1);
+      }
+      p.hose = { len: 0, range, target: null };
+      this.emit('hose');
     }
-    this.waves.push({ x: p.px, y: p.py, d: f, gone: 0, range });
-    this.emit('horn', { x: p.px, y: p.py });
+    const h = p.hose;
+    if (h.target) {
+      const e = h.target;
+      // Walking away lets go; so does an enemy that has shrunk back or burst.
+      if (!e.puff || e.mode === 'crushed' || e.mode === 'gone' || (input.dir && !input.horn)) {
+        p.hose = null;
+        return false;
+      }
+      if (input.horn && p.cooldown <= 0) this.pump(e);
+      return true;
+    }
+    h.len = Math.min(h.range, h.len + TUNE.hoseSpeed * dt);
+    const ahead = (e) => (e.px - p.px) * f.x + (e.py - p.py) * f.y;
+    const hit = this.enemies
+      .filter((e) => e.mode !== 'ghost' && e.mode !== 'crushed' && ahead(e) > 0 && ahead(e) <= h.len + 0.25 &&
+        Math.abs((e.px - p.px) * f.y) + Math.abs((e.py - p.py) * f.x) < 0.45)
+      .sort((a, b) => ahead(a) - ahead(b))[0];
+    if (hit) {
+      h.target = hit;
+      h.len = ahead(hit);
+      this.pump(hit);
+    } else if (h.len >= h.range) {
+      p.hose = null;
+      p.cooldown = TUNE.hoseReload;
+    }
+    return true;
   }
 
-  stepWaves(dt) {
-    for (const v of this.waves) {
-      v.gone += TUNE.hornSpeed * dt;
-      const x = v.x + v.d.x * v.gone, y = v.y + v.d.y * v.gone;
-      const hit = this.enemies.find((e) => e.mode !== 'ghost' && e.mode !== 'crushed' &&
-        Math.abs(e.px - x) < 0.5 && Math.abs(e.py - y) < 0.5);
-      if (hit) { v.gone = Infinity; this.hitEnemy(hit); }
-    }
-    this.waves = this.waves.filter((v) => v.gone < v.range);
-  }
-
-  hitEnemy(e) {
+  pump(e) {
+    this.player.cooldown = TUNE.pumpEvery;
     e.puff++;
     e.puffTimer = TUNE.puffDecay;
     if (e.mode !== 'walk') { e.mode = 'walk'; e.flame = 0; e.fireIn = 2; }
-    if (e.puff < TUNE.hitsToBurst) return this.emit('hit', { x: e.px, y: e.py });
+    if (e.puff < TUNE.pumpsToBurst) return this.emit('pump', { x: e.px, y: e.py });
     e.mode = 'gone';
+    this.player.hose = null;
     const layer = Math.min(4, 1 + Math.floor((e.py - 1) / 3.5));
+    // A cinder is worth double from the side, where it can breathe fire back.
+    const double = e.type === 'cinder' && this.player.facing.x !== 0;
     this.emit('burst', { x: e.px, y: e.py, kind: e.type });
-    this.addScore((100 + layer * 100) * (e.type === 'cinder' ? 2 : 1), e.px, e.py);
+    this.addScore((100 + layer * 100) * (double ? 2 : 1), e.px, e.py);
+  }
+
+  // The last enemy left makes a run for the surface and escapes to the left.
+  stepLast(dt) {
+    if (this.enemies.length !== 1 || this.startCount < 2) return;
+    this.wayOut = this.world.distances(0, 0);
+    this.lastTime += dt;
+    const e = this.enemies[0];
+    if (!e.flee && this.lastTime > TUNE.fleeAfter) { e.flee = true; this.emit('flee'); }
+  }
+
+  stepBonus(dt) {
+    const b = this.bonus, p = this.player;
+    if (!b) return;
+    b.time -= dt;
+    if (Math.hypot(p.px - b.x, p.py - b.y) < 0.6) {
+      this.bonus = null;
+      this.emit('bonus');
+      this.addScore(SCORE.bonus[Math.min(this.level, SCORE.bonus.length) - 1], b.x, b.y);
+    } else if (b.time <= 0) this.bonus = null;
   }
 
   // ---- enemies ------------------------------------------------------------
@@ -216,7 +271,7 @@ export class Game {
       e.timer -= dt;
       if (e.timer <= 0) {
         e.mode = 'fire'; e.timer = TUNE.fireTime;
-        e.flame = this.world.reach(e.x, e.y, e.d, TUNE.fireRange) + 0.4;
+        e.flame = TUNE.fireRange + 0.4;
         this.emit('fire', { x: e.px, y: e.py });
       }
       return;
@@ -232,20 +287,21 @@ export class Game {
 
   walk(e, dt) {
     if (e.t === 0) {
-      const far = this.dist[e.y * COLS + e.x];
-      if (e.type === 'wisp' && e.ghostIn <= 0) {
-        if (far < 0 || far > 9) {
+      const far = (e.flee ? this.wayOut : this.dist)[e.y * COLS + e.x];
+      if (e.flee && far === 0) { e.mode = 'gone'; this.emit('escape'); return; }
+      if (e.ghostIn <= 0 || (e.flee && far < 0)) {
+        if (far < 0 || (far > 9 && !e.flee)) {
           e.mode = 'ghost'; e.travelled = 0;
           this.emit('ghost', { x: e.px, y: e.py });
           return;
         }
         e.ghostIn = 3;
       }
-      if (e.type === 'cinder' && e.fireIn <= 0 && this.aim(e)) return;
+      if (e.type === 'cinder' && e.fireIn <= 0 && !e.flee && this.aim(e)) return;
       e.d = this.chooseWay(e, far);
       if (!e.d) return;
     }
-    e.t += this.enemySpeed(e.type === 'wisp' ? TUNE.wispSpeed : TUNE.cinderSpeed) * dt;
+    e.t += this.enemySpeed(e.type === 'wisp' ? TUNE.wispSpeed : TUNE.cinderSpeed) * (e.flee ? TUNE.fleeFactor : 1) * dt;
     if (e.d.x) e.look = e.d.x;
     if (e.t >= 1) { e.x += e.d.x; e.y += e.d.y; e.t = 0; }
     e.px = e.x + e.d.x * e.t;
@@ -255,23 +311,21 @@ export class Game {
   chooseWay(e, far) {
     const ways = ALL.filter((d) => this.world.edge(e.x, e.y, d.x, d.y));
     if (!ways.length) return null;
-    const at = (d) => this.dist[(e.y + d.y) * COLS + e.x + d.x];
-    if (far > 0 && this.rng() < 0.85) return ways.reduce((a, b) => (at(b) < at(a) ? b : a));
+    const table = e.flee ? this.wayOut : this.dist;
+    const at = (d) => table[(e.y + d.y) * COLS + e.x + d.x];
+    if (far > 0 && (e.flee || this.rng() < 0.85)) return ways.reduce((a, b) => (at(b) < at(a) ? b : a));
     const onward = ways.filter((d) => !e.d || d.x !== -e.d.x || d.y !== -e.d.y);
     const pick = onward.length ? onward : ways;
     return pick[Math.floor(this.rng() * pick.length)];
   }
 
+  // Fire goes sideways only, and straight through dirt.
   aim(e) {
-    const c = this.playerCell();
-    const d = ALL.find((k) => {
-      const n = (c.x - e.x) * k.x + (c.y - e.y) * k.y;
-      return n > 0 && n <= TUNE.fireSight && e.x + k.x * n === c.x && e.y + k.y * n === c.y &&
-        this.world.reach(e.x, e.y, k, n) === n;
-    });
-    if (!d) return false;
+    const c = this.playerCell(), far = Math.abs(c.x - e.x);
+    if (c.y !== e.y || far === 0 || far > TUNE.fireRange) return false;
+    const d = c.x > e.x ? DIRS.right : DIRS.left;
     e.d = d;
-    if (d.x) e.look = d.x;
+    e.look = d.x;
     e.mode = 'windup';
     e.timer = TUNE.fireWindup;
     this.emit('windup', { x: e.px, y: e.py });
@@ -287,12 +341,13 @@ export class Game {
     if (e.timer <= 0) { e.mode = 'walk'; e.flame = 0; e.fireIn = 2.5 + this.rng() * 2.5; }
   }
 
-  // A drifting wisp passes through dirt until it surfaces in the player's tunnels.
+  // A drifting enemy passes through dirt until it reaches the player's tunnels.
   drift(e, dt) {
     const speed = Math.min(TUNE.maxGhostSpeed, TUNE.ghostSpeed + (this.level - 1) * 0.08);
     const cx = Math.round(e.px), cy = Math.round(e.py);
-    const landing = e.travelled > 1.2 && this.world.isOpen(cx, cy) && this.dist[cy * COLS + cx] >= 0;
-    const tx = landing ? cx : this.player.px, ty = landing ? cy : this.player.py;
+    const landing = e.travelled > 1.2 && this.world.isOpen(cx, cy) && (e.flee ? this.wayOut : this.dist)[cy * COLS + cx] >= 0;
+    const tx = landing ? cx : e.flee ? e.px : this.player.px;
+    const ty = landing ? cy : e.flee ? 0 : this.player.py;
     const dx = tx - e.px, dy = ty - e.py, far = Math.hypot(dx, dy), move = speed * dt;
     if (Math.abs(dx) > 0.1) e.look = Math.sign(dx);
     e.travelled += move;
@@ -360,6 +415,10 @@ export class Game {
     b.timer = 0.5;
     this.emit('land', { x: b.x, y: b.y, caught: b.caught });
     if (b.caught) this.payCrush(b, b.caught);
+    if (++this.dropped === TUNE.bonusAfterBoulders && this.state === 'playing') {
+      this.bonus = { ...CENTRE, time: TUNE.bonusTime };
+      this.emit('bonusShown');
+    }
   }
 
   // Pays the difference, so a last-moment catch still earns the multi-crush rate.

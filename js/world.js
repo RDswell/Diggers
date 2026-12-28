@@ -1,4 +1,4 @@
-import { COLS, ROWS } from './config.js';
+import { COLS, ROWS, CENTRE } from './config.js';
 
 export function makeRng(seed) {
   let a = seed >>> 0;
@@ -73,13 +73,14 @@ export function buildLevel(level, rng) {
   const wanted = Math.min(3 + Math.floor((level - 1) * 0.75), 8);
   const cinders = Math.min(1 + Math.floor(level / 2), Math.floor(wanted / 2));
 
+  const shaft = { x: CENTRE.x, y: 0, w: 1, h: CENTRE.y + 1 };
   const chambers = [];
   for (let tries = 0; tries < 400 && chambers.length < Math.min(wanted, 6); tries++) {
     const wide = rng() < 0.6;
     const len = int(3, 4);
     const w = wide ? len : 1, h = wide ? 1 : len;
     const x = int(0, COLS - w), y = int(3, ROWS - 1 - h);
-    const clash = chambers.some((c) =>
+    const clash = [shaft, ...chambers].some((c) =>
       x <= c.x + c.w && c.x <= x + w && y <= c.y + c.h && c.y <= y + h);
     if (!clash) chambers.push({ x, y, w, h });
   }
@@ -106,6 +107,7 @@ export function buildLevel(level, rng) {
   const count = Math.min(3 + Math.floor(level / 3), 5);
   for (let tries = 0; tries < 400 && boulders.length < count; tries++) {
     const x = int(0, COLS - 1), y = int(2, ROWS - 4);
+    if (Math.abs(x - CENTRE.x) < 1 && y <= CENTRE.y + 2) continue;
     if (world.isOpen(x, y) || world.isOpen(x, y + 1)) continue;
     if (boulders.some((b) => Math.abs(b.x - x) < 2 && Math.abs(b.y - y) < 3)) continue;
     boulders.push({ x, y });

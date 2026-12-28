@@ -1,7 +1,7 @@
 # Diggers
 
-An arcade digging game for the browser and iPhone. Carve tunnels, stun creatures
-with your horn, and drop boulders on the rest. Plain JavaScript on a canvas, with
+An arcade digging game for the browser and iPhone. Carve tunnels, inflate creatures
+with your pump until they pop, and drop boulders on the rest. Plain JavaScript on a canvas, with
 no build step and no dependencies.
 
 ## Controls
@@ -9,7 +9,7 @@ no build step and no dependencies.
 | | Phone | Keyboard |
 |---|---|---|
 | Move and dig | Drag anywhere | Arrow keys or WASD |
-| Horn (hold to repeat) | Horn button | Space |
+| Pump (hold to repeat) | Pump button | Space |
 | Pause | Pause button | P or Esc |
 
 ## Scoring
@@ -17,9 +17,18 @@ no build step and no dependencies.
 | Action | Points |
 |---|---|
 | Dig a cell | 10 |
-| Burst a wisp | 200 to 500, more when deeper |
-| Burst a cinder | 400 to 1,000, more when deeper |
+| Pop a creature | 200 to 500, more when deeper |
+| Pop a cinder from the side | Double |
 | Boulder crush | 1,000 for one, 2,500 for two, 4,000 for three, 6,000 for four |
+| Bonus gem | 400 on level 1, rising to 5,000 |
+
+## Rules worth knowing
+
+- Walking away lets go of a hooked creature, and it shrinks back if you stop pumping.
+- Creatures drift through dirt as a pair of eyes. You cannot pump them until they land.
+- Cinders breathe fire sideways, straight through dirt.
+- Dropping two boulders brings out a bonus gem at the centre for ten seconds.
+- The last creature runs for the surface. If it escapes you clear the level but miss its points.
 
 You get an extra life every 10,000 points.
 
@@ -35,5 +44,11 @@ You get an extra life every 10,000 points.
 - `js/world.js`: the ground, tunnels and level generator
 - `js/game.js`: the rules, with no drawing code, so tests can run it
 - `js/render.js`: all drawing
+- `js/sprites.js`: the pixel art, as text
+- `js/audio.js`: the tune and sound effects
 - `js/input.js`: touch and keyboard
 - `docs/PLAN.md`: what is done and what comes next
+
+## Credits
+
+The font is Press Start 2P by CodeMan38, under the SIL Open Font License (`assets/FONT-LICENSE.txt`).

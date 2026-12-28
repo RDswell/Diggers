@@ -2,8 +2,10 @@
 
 - [x] **1. Digging:** movement, tunnels, touch and keyboard controls
 - [x] **2. Danger:** both enemies, the horn, boulders, lives and score
-- [ ] **3. Full game:** 10 tuned levels, gems, upgrades between levels
-- [ ] **4. Polish:** art pass, animation, sound, haptics where supported
+- [x] **2b. Arcade feel:** walk-in opening, hook-and-inflate pump, fire through dirt,
+  fleeing last enemy, bonus gem, pixel art, sound, music that plays while you move
+- [ ] **3. Full game:** 10 tuned levels, upgrades between levels (still wanted?)
+- [ ] **4. Polish:** more animation, haptics where supported
 - [ ] **5. Release:** Home Screen install, offline play, GitHub Pages link
 
 Levels are currently generated at random and get harder without end. Step 3

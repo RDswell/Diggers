@@ -16,11 +16,13 @@ function arena() {
   g.world.openCell(0, 14);
   g.boulders = [];
   g.enemies = [enemy(g, 0, 14, 'cinder')];
+  g.startCount = 1;
+  put(g, 5, 0);
   g.setState('playing');
   return g;
 }
 function enemy(g, x, y, type = 'cinder') {
-  return { ...g.enemies[0], type, home: { x, y }, x, y, px: x, py: y, t: 0, mode: 'walk', puff: 0, flame: 0, ghostIn: 99, fireIn: 99 };
+  return { ...g.enemies[0], type, home: { x, y }, x, y, px: x, py: y, t: 0, mode: 'walk', puff: 0, flame: 0, flee: false, ghostIn: 99, fireIn: 99 };
 }
 function tunnel(g, x, y, d, n) {
   g.world.openCell(x, y);
@@ -55,7 +57,7 @@ test('parallel tunnels keep a wall between them', () => {
   assert.equal(g.world.distances(2, 5)[6 * COLS + 2], -1);
 });
 
-test('four blasts burst an enemy, one only stuns it', () => {
+test('one pump hooks an enemy, four burst it', () => {
   const g = arena();
   tunnel(g, 3, 5, DIRS.right, 4);
   put(g, 3, 5);
@@ -67,7 +69,7 @@ test('four blasts burst an enemy, one only stuns it', () => {
   assert.equal(g.state, 'playing');
 });
 
-test('the horn does not reach through dirt', () => {
+test('the hose does not reach through dirt', () => {
   const g = arena();
   put(g, 3, 5); g.world.openCell(3, 5); g.world.openCell(4, 5);
   g.enemies.push(enemy(g, 4, 5));
@@ -103,9 +105,9 @@ test('a boulder also crushes the miner', () => {
   assert.equal(g.state, 'ready');
 });
 
-test('a cinder warns before it burns, and dirt stops the flame', () => {
+test('a cinder warns, then burns straight through dirt', () => {
   const g = arena();
-  tunnel(g, 2, 5, DIRS.right, 3);
+  g.world.openCell(2, 5); g.world.openCell(5, 5);
   put(g, 5, 5);
   g.enemies.push({ ...enemy(g, 2, 5), fireIn: 0 });
   run(g, 0.3);
@@ -151,4 +153,61 @@ test('random play never breaks the simulation', () => {
       assert.ok(g.world.isOpen(c.x, c.y), `seed ${seed} step ${i}`);
     }
   }
+});
+
+test('an unpumped enemy shrinks back and gets loose', () => {
+  const g = arena();
+  tunnel(g, 1, 5, DIRS.right, 6);
+  put(g, 4, 5);
+  g.enemies.push(enemy(g, 6, 5));
+  run(g, 0.2, { horn: true });
+  assert.ok(g.player.hose.target);
+  run(g, 0.9);
+  assert.equal(g.enemies[1].puff, 0);
+  assert.equal(g.player.hose, null);
+});
+
+test('a cinder pays double from the side only', () => {
+  for (const [d, x, y, pay] of [[DIRS.right, 5, 2, 400], [DIRS.down, 3, 4, 200]]) {
+    const g = arena();
+    tunnel(g, 3, 2, d, 3);
+    put(g, 3, 2, d);
+    g.enemies.push(enemy(g, x, y));
+    run(g, 1.2, { horn: true });
+    assert.equal(g.score, pay);
+  }
+});
+
+test('the miner walks in and digs to the centre without scoring', () => {
+  const g = new Game(3);
+  g.newGame();
+  run(g, 3);
+  assert.equal(g.state, 'ready');
+  assert.deepEqual([g.player.x, g.player.y, g.score], [5, 7, 0]);
+});
+
+test('the last enemy runs for the surface and escapes', () => {
+  const g = arena();
+  g.startCount = 3;
+  put(g, 9, 3); g.world.openCell(9, 3);
+  g.enemies = [enemy(g, 2, 12)];
+  run(g, 20);
+  assert.equal(g.level, 2);
+  assert.equal(g.lives, 3);
+  assert.equal(g.score, 0);
+});
+
+test('two dropped boulders bring out a bonus', () => {
+  const g = arena();
+  for (const x of [1, 9]) {
+    tunnel(g, x, 4, DIRS.down, 1);
+    g.boulders.push({ x, y: 3, state: 'set', timer: 0, v: 0, caught: 0 });
+  }
+  run(g, 2);
+  assert.ok(g.bonus);
+  tunnel(g, 5, 7, DIRS.right, 1);
+  put(g, 6, 7);
+  run(g, 0.2, { dir: 'left' });
+  assert.equal(g.score, 400);
+  assert.equal(g.bonus, null);
 });
